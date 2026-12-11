@@ -145,6 +145,24 @@
     .hero-sub { color: var(--muted); font-size: 14px; margin: 0; }
     .hero-days { font-family: 'Tajawal', sans-serif; font-weight: 900; font-size: 15px; color: var(--cream); margin-top: 4px; }
 
+    .grade-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      margin-top: 8px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--gold) 15%, var(--bg));
+      border: 1px solid color-mix(in srgb, var(--gold-soft) 28%, transparent);
+      color: var(--gold-soft);
+      font-family: 'Tajawal', sans-serif;
+      font-weight: 700;
+      font-size: 12px;
+    }
+    .card .grade-badge {
+      margin-top: 7px;
+      font-size: 11px;
+      padding: 3px 9px;
+    }
+
     .empty {
       text-align: center; padding: 60px 20px; color: var(--muted);
       background: var(--surface); border-radius: 24px; margin-top: 26px;
@@ -157,7 +175,7 @@
       display: flex; align-items: center; justify-content: space-between;
     }
     .grid {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
       gap: 14px;
     }
     .card {
@@ -212,12 +230,12 @@
     .overlay.open .sheet { transform: translateY(0); }
     .sheet h2 { font-family: 'Tajawal', sans-serif; font-weight: 800; font-size: 20px; margin: 0 0 18px; }
     label { display: block; font-size: 13px; color: var(--muted); margin: 14px 0 6px; }
-    input[type=text], input[type=date], input[type=number] {
+    input[type=text], input[type=date], input[type=number], select {
       width: 100%; padding: 12px 14px; border-radius: 12px;
       border: 1px solid color-mix(in srgb, var(--cream) 10%, transparent);
       background: var(--surface); color: var(--cream); font-family: 'Almarai', sans-serif; font-size: 15px;
     }
-    input:focus { outline: 2px solid var(--gold); border-color: transparent; }
+    input:focus, select:focus { outline: 2px solid var(--gold); border-color: transparent; }
     .photo-row { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
     .photo-preview {
       width: 64px; height: 64px; border-radius: 50%; background: var(--surface); flex-shrink: 0;
@@ -363,6 +381,24 @@
     <input type="text" id="fName" placeholder="اسم الطفل" autocomplete="off">
     <label for="fDate">تاريخ الميلاد</label>
     <input type="date" id="fDate">
+    <label for="fGrade">السنة الدراسية الحالية (تُحدَّث تلقائياً كل 1 سبتمبر)</label>
+    <select id="fGrade">
+      <option value="">— غير محدد / قبل سن التمدرس —</option>
+      <option value="تحضيري">قسم التحضيري</option>
+      <option value="1 ابتدائي">السنة الأولى ابتدائي</option>
+      <option value="2 ابتدائي">السنة الثانية ابتدائي</option>
+      <option value="3 ابتدائي">السنة الثالثة ابتدائي</option>
+      <option value="4 ابتدائي">السنة الرابعة ابتدائي</option>
+      <option value="5 ابتدائي">السنة الخامسة ابتدائي</option>
+      <option value="1 متوسط">السنة الأولى متوسط</option>
+      <option value="2 متوسط">السنة الثانية متوسط</option>
+      <option value="3 متوسط">السنة الثالثة متوسط</option>
+      <option value="4 متوسط">السنة الرابعة متوسط</option>
+      <option value="1 ثانوي">السنة الأولى ثانوي</option>
+      <option value="2 ثانوي">السنة الثانية ثانوي</option>
+      <option value="3 ثانوي (بكالوريا)">السنة الثالثة ثانوي (بكالوريا)</option>
+      <option value="جامعي">طالب جامعي</option>
+    </select>
     <div class="photo-row">
       <img class="photo-preview" id="photoPreview" alt="">
       <button class="photo-btn" id="photoBtn" type="button">اختيار صورة</button>
@@ -434,6 +470,47 @@
 <script>
 const STORAGE_KEY = 'kids-birthdays-list';
 const SETTINGS_KEY = 'kids-birthdays-settings';
+
+// تسلسل المستويات الدراسية للترقية التلقائية كل 1 سبتمبر
+const GRADE_PROGRESSION = [
+  'تحضيري',
+  '1 ابتدائي',
+  '2 ابتدائي',
+  '3 ابتدائي',
+  '4 ابتدائي',
+  '5 ابتدائي',
+  '1 متوسط',
+  '2 متوسط',
+  '3 متوسط',
+  '4 متوسط',
+  '1 ثانوي',
+  '2 ثانوي',
+  '3 ثانوي (بكالوريا)',
+  'جامعي'
+];
+
+// إرجاع سنة بداية الموسم الدراسي الحالي (تبدأ كل 1 سبتمبر)
+function getCurrentSchoolYear(date = new Date()) {
+  const month = date.getMonth(); // يناير = 0 ... سبتمبر = 8
+  const year = date.getFullYear();
+  return month >= 8 ? year : year - 1;
+}
+
+// حساب السنة الدراسية الحالية للطفل تلقائياً بناءً على سنة الإدخال
+function getEffectiveGrade(kid) {
+  if (!kid.grade) return '';
+  const baseIdx = GRADE_PROGRESSION.indexOf(kid.grade);
+  if (baseIdx === -1) return kid.grade;
+
+  const baseSchoolYear = typeof kid.gradeSchoolYear === 'number'
+    ? kid.gradeSchoolYear
+    : getCurrentSchoolYear();
+
+  const elapsedYears = Math.max(0, getCurrentSchoolYear() - baseSchoolYear);
+  const newIdx = Math.min(baseIdx + elapsedYears, GRADE_PROGRESSION.length - 1);
+  return GRADE_PROGRESSION[newIdx];
+}
+
 let kids = [];
 let editingId = null;
 let pendingPhoto = null;
@@ -449,6 +526,7 @@ const content = document.getElementById('content');
 const overlay = document.getElementById('overlay');
 const fName = document.getElementById('fName');
 const fDate = document.getElementById('fDate');
+const fGrade = document.getElementById('fGrade');
 const photoPreview = document.getElementById('photoPreview');
 const photoClear = document.getElementById('photoClear');
 const notifOverlay = document.getElementById('notifOverlay');
@@ -485,7 +563,7 @@ async function storageSet(key, value) {
   catch (e) { return null; }
 }
 
-function toast(msg, duration = 2400) {
+function toast(msg, duration = 2600) {
   toastEl.textContent = msg;
   toastEl.classList.add('show');
   clearTimeout(toastEl._t);
@@ -497,6 +575,30 @@ function applyTheme() {
   themeBtn.textContent = settings.theme === 'light' ? '🌙' : '☀️';
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = settings.theme === 'light' ? '#f5f0e8' : '#1b1f3b';
+}
+
+// مزامنة وترقية المستويات تلقائياً عند دخول شهر سبتمبر من كل سنة
+async function syncAutoPromotions() {
+  const currentSY = getCurrentSchoolYear();
+  let promotedCount = 0;
+
+  kids = kids.map(k => {
+    if (!k.grade) return k;
+    if (typeof k.gradeSchoolYear !== 'number') {
+      return { ...k, gradeSchoolYear: currentSY };
+    }
+    if (k.gradeSchoolYear < currentSY) {
+      const updatedGrade = getEffectiveGrade(k);
+      if (updatedGrade !== k.grade) promotedCount++;
+      return { ...k, grade: updatedGrade, gradeSchoolYear: currentSY };
+    }
+    return k;
+  });
+
+  if (promotedCount > 0) {
+    await persist();
+    toast(`تم تحديث السنة الدراسية لـ (${promotedCount}) أطفال تلقائياً 🎓`, 3600);
+  }
 }
 
 async function load() {
@@ -515,6 +617,7 @@ async function load() {
     }
   } catch (e) {}
 
+  await syncAutoPromotions();
   applyTheme();
   render();
   updateNotifUI();
@@ -664,8 +767,11 @@ function render() {
     return;
   }
 
-  const enriched = kids.map(k => ({ ...k, ...daysAndAgeInfo(k.birthdate) }))
-    .sort((a, b) => a.diffDays - b.diffDays);
+  const enriched = kids.map(k => ({
+    ...k,
+    ...daysAndAgeInfo(k.birthdate),
+    displayGrade: getEffectiveGrade(k)
+  })).sort((a, b) => a.diffDays - b.diffDays);
 
   const hero = enriched[0];
   const rest = enriched.slice(1);
@@ -681,6 +787,7 @@ function render() {
         <p class="hero-name">${escapeHtml(hero.name)}</p>
         <p class="hero-sub">سيصبح ${hero.turningAge} سنة · ${formatBirthdate(hero.birthdate)}</p>
         <p class="hero-days">${hero.isToday ? 'كل عام وهو بخير 🎂' : 'بعد ' + hero.diffDays + ' يوم'}</p>
+        ${hero.displayGrade ? `<div class="grade-badge">🎓 ${escapeHtml(hero.displayGrade)}</div>` : ''}
       </div>
     </div>
   `;
@@ -697,6 +804,7 @@ function render() {
           <div class="name">${escapeHtml(k.name)}</div>
           <div class="meta">سيصبح ${k.turningAge} سنة</div>
           <div class="meta">${formatBirthdate(k.birthdate)}</div>
+          ${k.displayGrade ? `<div class="grade-badge">🎓 ${escapeHtml(k.displayGrade)}</div>` : ''}
         </div>`;
     });
     html += `</div>`;
@@ -724,6 +832,7 @@ function openSheet() {
   editingId = null;
   fName.value = '';
   fDate.value = '';
+  fGrade.value = '';
   pendingPhoto = null;
   photoPreview.src = '';
   photoPreview.style.display = 'none';
@@ -741,6 +850,7 @@ function openEdit(id) {
   editingId = id;
   fName.value = kid.name;
   fDate.value = kid.birthdate;
+  fGrade.value = getEffectiveGrade(kid) || '';
   pendingPhoto = kid.photo || null;
   if (pendingPhoto) {
     photoPreview.src = pendingPhoto;
@@ -840,7 +950,7 @@ document.getElementById('backupCloseBtn').addEventListener('click', () => backup
 backupOverlay.addEventListener('click', (e) => { if (e.target === backupOverlay) backupOverlay.classList.remove('open'); });
 
 document.getElementById('exportBtn').addEventListener('click', () => {
-  const data = { version: 2, exportedAt: new Date().toISOString(), kids, settings: { notifyDays: settings.notifyDays, theme: settings.theme } };
+  const data = { version: 4, exportedAt: new Date().toISOString(), kids, settings: { notifyDays: settings.notifyDays, theme: settings.theme } };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -865,12 +975,15 @@ document.getElementById('importInput').addEventListener('change', async (e) => {
       id: k.id || uid(),
       name: k.name || 'بدون اسم',
       birthdate: k.birthdate,
+      grade: k.grade || '',
+      gradeSchoolYear: typeof k.gradeSchoolYear === 'number' ? k.gradeSchoolYear : getCurrentSchoolYear(),
       photo: k.photo || null
     }));
     if (data.settings) {
       if (data.settings.notifyDays) settings.notifyDays = data.settings.notifyDays;
       if (data.settings.theme) settings.theme = data.settings.theme;
     }
+    await syncAutoPromotions();
     await persist();
     await persistSettings();
     applyTheme();
@@ -919,6 +1032,9 @@ photoInput.addEventListener('change', (e) => {
 saveBtn.addEventListener('click', async () => {
   const name = fName.value.trim();
   const bdate = fDate.value;
+  const grade = fGrade.value;
+  const currentSY = getCurrentSchoolYear();
+
   if (!name || !bdate) {
     saveBtn.textContent = 'أدخل الاسم والتاريخ';
     setTimeout(() => saveBtn.textContent = editingId ? 'حفظ التعديلات' : 'حفظ', 1400);
@@ -927,11 +1043,25 @@ saveBtn.addEventListener('click', async () => {
   if (editingId) {
     const idx = kids.findIndex(k => k.id === editingId);
     if (idx !== -1) {
-      kids[idx] = { ...kids[idx], name, birthdate: bdate, photo: pendingPhoto };
+      kids[idx] = {
+        ...kids[idx],
+        name,
+        birthdate: bdate,
+        grade,
+        gradeSchoolYear: grade ? currentSY : null,
+        photo: pendingPhoto
+      };
       toast('تم حفظ التعديلات ✓');
     }
   } else {
-    kids.push({ id: uid(), name, birthdate: bdate, photo: pendingPhoto });
+    kids.push({
+      id: uid(),
+      name,
+      birthdate: bdate,
+      grade,
+      gradeSchoolYear: grade ? currentSY : null,
+      photo: pendingPhoto
+    });
     toast(`تمت إضافة ${name} ✓`);
   }
   await persist();
@@ -947,7 +1077,12 @@ celebOverlay.addEventListener('click', (e) => {
   if (e.target === celebOverlay) celebOverlay.classList.remove('open');
 });
 
-window.addEventListener('focus', () => { checkAndNotify(); checkCelebrations(); });
+window.addEventListener('focus', async () => {
+  await syncAutoPromotions();
+  render();
+  checkAndNotify();
+  checkCelebrations();
+});
 setInterval(() => { checkAndNotify(); }, 60 * 60 * 1000);
 
 function launchConfetti() {
